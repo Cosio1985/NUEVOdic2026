@@ -1,0 +1,588 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Simulador de Presupuesto con Historial Local</title>
+  <style>
+    :root {
+      --bg-canvas: #0b1120;
+      --bg-card: #111827;
+      --bg-input: #0f172a;
+      --text-main: #f8fafc;
+      --text-muted: #94a3b8;
+      --accent: #38bdf8;
+      --accent-ink: #082f49;
+      --ingreso: #34d399;
+      --gasto: #fb7185;
+      --border: #1e293b;
+      --radius: 14px;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+      background-color: var(--bg-canvas);
+      color: var(--text-main);
+      line-height: 1.5;
+      min-height: 100vh;
+      padding: 1.5rem;
+    }
+
+    .app-shell {
+      max-width: 1040px;
+      margin: 0 auto;
+      display: grid;
+      gap: 1.5rem;
+    }
+
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 1rem;
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.25rem 1.5rem;
+    }
+
+    .topbar h1 {
+      font-size: clamp(1.35rem, 2.5vw, 1.8rem);
+      letter-spacing: -0.02em;
+    }
+
+    .topbar p {
+      color: var(--text-muted);
+      font-size: 0.92rem;
+    }
+
+    .btn-limpiar {
+      background-color: transparent;
+      color: var(--gasto);
+      border: 1px solid rgba(251, 113, 133, 0.45);
+      border-radius: 10px;
+      padding: 0.55rem 1rem;
+      font-weight: 600;
+      font-size: 0.88rem;
+      cursor: pointer;
+      transition: background-color 0.2s ease, transform 0.15s ease;
+    }
+
+    .btn-limpiar:hover {
+      background-color: rgba(251, 113, 133, 0.12);
+      transform: translateY(-1px);
+    }
+
+    .resumen-grid {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+      gap: 1rem;
+    }
+
+    .metric-card {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.15rem 1.35rem;
+    }
+
+    .metric-label {
+      font-size: 0.8rem;
+      text-transform: uppercase;
+      letter-spacing: 0.05em;
+      color: var(--text-muted);
+      margin-bottom: 0.35rem;
+    }
+
+    .metric-value {
+      font-size: 1.55rem;
+      font-weight: 700;
+    }
+
+    .val-ingreso { color: var(--ingreso); }
+    .val-gasto { color: var(--gasto); }
+    .val-saldo { color: var(--accent); }
+
+    .workspace-grid {
+      display: grid;
+      grid-template-columns: minmax(280px, 360px) minmax(0, 1fr);
+      gap: 1.5rem;
+      align-items: start;
+    }
+
+    .panel {
+      background-color: var(--bg-card);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      padding: 1.35rem;
+    }
+
+    .panel h2 {
+      font-size: 1.1rem;
+      margin-bottom: 1rem;
+    }
+
+    .form-movimiento {
+      display: grid;
+      gap: 0.9rem;
+    }
+
+    .campo {
+      display: grid;
+      gap: 0.35rem;
+    }
+
+    .campo label {
+      font-size: 0.86rem;
+      color: var(--text-muted);
+      font-weight: 600;
+    }
+
+    .campo input,
+    .campo select {
+      width: 100%;
+      background-color: var(--bg-input);
+      color: var(--text-main);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.65rem 0.8rem;
+      font-size: 0.94rem;
+      font-family: inherit;
+    }
+
+    .campo input:focus,
+    .campo select:focus {
+      outline: 2px solid var(--accent);
+      outline-offset: 1px;
+      border-color: transparent;
+    }
+
+    .btn-agregar {
+      background-color: var(--accent);
+      color: var(--accent-ink);
+      border: none;
+      border-radius: 10px;
+      padding: 0.75rem 1rem;
+      font-weight: 700;
+      font-size: 0.95rem;
+      cursor: pointer;
+      transition: filter 0.2s ease, transform 0.15s ease;
+    }
+
+    .btn-agregar:hover {
+      filter: brightness(1.06);
+      transform: translateY(-1px);
+    }
+
+    .mensaje-estado {
+      min-height: 1.35rem;
+      font-size: 0.86rem;
+      font-weight: 600;
+    }
+
+    .mensaje-estado.es-error { color: var(--gasto); }
+    .mensaje-estado.es-ok { color: var(--ingreso); }
+
+    .historial-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 0.75rem;
+      margin-bottom: 1rem;
+    }
+
+    .historial-header h2 {
+      margin-bottom: 0;
+    }
+
+    .filtros-row {
+      display: flex;
+      gap: 0.45rem;
+      flex-wrap: wrap;
+    }
+
+    .filtro-btn {
+      background-color: var(--bg-input);
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      border-radius: 999px;
+      padding: 0.35rem 0.8rem;
+      font-size: 0.82rem;
+      font-weight: 600;
+      cursor: pointer;
+    }
+
+    .filtro-btn.activo {
+      background-color: var(--accent);
+      color: var(--accent-ink);
+      border-color: var(--accent);
+    }
+
+    .lista-movimientos {
+      list-style: none;
+      display: grid;
+      gap: 0.7rem;
+    }
+
+    .movimiento-item {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 1rem;
+      background-color: var(--bg-input);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 0.8rem 1rem;
+    }
+
+    .movimiento-info {
+      display: grid;
+      gap: 0.2rem;
+    }
+
+    .movimiento-titulo {
+      font-weight: 600;
+      font-size: 0.95rem;
+    }
+
+    .movimiento-meta {
+      font-size: 0.8rem;
+      color: var(--text-muted);
+    }
+
+    .movimiento-acciones {
+      display: flex;
+      align-items: center;
+      gap: 0.75rem;
+    }
+
+    .monto-badge {
+      font-weight: 700;
+      font-size: 0.95rem;
+      white-space: nowrap;
+    }
+
+    .monto-ingreso { color: var(--ingreso); }
+    .monto-gasto { color: var(--gasto); }
+
+    .btn-borrar {
+      background-color: transparent;
+      color: var(--text-muted);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.3rem 0.6rem;
+      font-size: 0.8rem;
+      cursor: pointer;
+    }
+
+    .btn-borrar:hover {
+      color: var(--gasto);
+      border-color: rgba(251, 113, 133, 0.5);
+    }
+
+    .estado-vacio {
+      text-align: center;
+      color: var(--text-muted);
+      padding: 2rem 1rem;
+      border: 1px dashed var(--border);
+      border-radius: 10px;
+      font-size: 0.92rem;
+    }
+
+    @media (max-width: 780px) {
+      .workspace-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div class="app-shell">
+    <header class="topbar">
+      <div>
+        <h1>Simulador de Presupuesto</h1>
+        <p>Registro rápido de ingresos y gastos con cálculo inmediato y historial en localStorage</p>
+      </div>
+      <button type="button" id="btn-limpiar-todo" class="btn-limpiar">
+        Limpiar historial
+      </button>
+    </header>
+
+    <section class="resumen-grid" aria-label="Resumen de presupuesto">
+      <article class="metric-card">
+        <div class="metric-label">Ingresos</div>
+        <div id="total-ingresos" class="metric-value val-ingreso">$0.00</div>
+      </article>
+      <article class="metric-card">
+        <div class="metric-label">Gastos</div>
+        <div id="total-gastos" class="metric-value val-gasto">$0.00</div>
+      </article>
+      <article class="metric-card">
+        <div class="metric-label">Saldo disponible</div>
+        <div id="saldo-neto" class="metric-value val-saldo">$0.00</div>
+      </article>
+    </section>
+
+    <main class="workspace-grid">
+      <section class="panel" aria-label="Nuevo movimiento">
+        <h2>Agregar movimiento</h2>
+        <form id="form-movimiento" class="form-movimiento" novalidate>
+          <div class="campo">
+            <label for="concepto">Concepto</label>
+            <input
+              id="concepto"
+              type="text"
+              placeholder="Ej. Renta, Freelance, Súper"
+              maxlength="60"
+            />
+          </div>
+
+          <div class="campo">
+            <label for="monto">Monto</label>
+            <input
+              id="monto"
+              type="number"
+              step="0.01"
+              min="0.01"
+              placeholder="0.00"
+            />
+          </div>
+
+          <div class="campo">
+            <label for="tipo">Tipo</label>
+            <select id="tipo">
+              <option value="gasto">Gasto</option>
+              <option value="ingreso">Ingreso</option>
+            </select>
+          </div>
+
+          <div class="campo">
+            <label for="categoria">Categoría</label>
+            <select id="categoria">
+              <option value="General">General</option>
+              <option value="Vivienda">Vivienda</option>
+              <option value="Alimentación">Alimentación</option>
+              <option value="Transporte">Transporte</option>
+              <option value="Trabajo / Ingresos">Trabajo / Ingresos</option>
+              <option value="Ocio">Ocio</option>
+            </select>
+          </div>
+
+          <button type="submit" class="btn-agregar">Calcular y guardar</button>
+          <p id="mensaje-estado" class="mensaje-estado" role="status" aria-live="polite"></p>
+        </form>
+      </section>
+
+      <section class="panel" aria-label="Historial de movimientos">
+        <div class="historial-header">
+          <h2>Historial guardado</h2>
+          <div class="filtros-row" id="barra-filtros">
+            <button type="button" class="filtro-btn activo" data-filtro="todos">Todos</button>
+            <button type="button" class="filtro-btn" data-filtro="ingreso">Ingresos</button>
+            <button type="button" class="filtro-btn" data-filtro="gasto">Gastos</button>
+          </div>
+        </div>
+
+        <ul id="lista-movimientos" class="lista-movimientos"></ul>
+      </section>
+    </main>
+  </div>
+
+  <script>
+    const CLAVE_STORAGE = 'simulador_presupuesto_items_v1';
+
+    const form = document.getElementById('form-movimiento');
+    const inputConcepto = document.getElementById('concepto');
+    const inputMonto = document.getElementById('monto');
+    const selectTipo = document.getElementById('tipo');
+    const selectCategoria = document.getElementById('categoria');
+    const mensajeEstado = document.getElementById('mensaje-estado');
+    const listaEl = document.getElementById('lista-movimientos');
+    const totalIngresosEl = document.getElementById('total-ingresos');
+    const totalGastosEl = document.getElementById('total-gastos');
+    const saldoNetoEl = document.getElementById('saldo-neto');
+    const btnLimpiarTodo = document.getElementById('btn-limpiar-todo');
+    const barraFiltros = document.getElementById('barra-filtros');
+
+    let movimientos = cargarMovimientos();
+    let filtroActual = 'todos';
+
+    function cargarMovimientos() {
+      try {
+        const raw = localStorage.getItem(CLAVE_STORAGE);
+        if (!raw) return [];
+        const parsed = JSON.parse(raw);
+        return Array.isArray(parsed) ? parsed : [];
+      } catch (err) {
+        console.error('Error al leer localStorage:', err);
+        return [];
+      }
+    }
+
+    function guardarMovimientos() {
+      localStorage.setItem(CLAVE_STORAGE, JSON.stringify(movimientos));
+    }
+
+    function formatoMoneda(valor) {
+      return Number(valor).toLocaleString('es-MX', {
+        style: 'currency',
+        currency: 'MXN',
+        minimumFractionDigits: 2
+      });
+    }
+
+    function mostrarMensaje(texto, tipo = 'ok') {
+      mensajeEstado.textContent = texto;
+      mensajeEstado.className = `mensaje-estado ${tipo === 'error' ? 'es-error' : 'es-ok'}`;
+    }
+
+    function actualizarResumen() {
+      const ingresos = movimientos
+        .filter((m) => m.tipo === 'ingreso')
+        .reduce((acc, m) => acc + m.monto, 0);
+
+      const gastos = movimientos
+        .filter((m) => m.tipo === 'gasto')
+        .reduce((acc, m) => acc + m.monto, 0);
+
+      const saldo = ingresos - gastos;
+
+      totalIngresosEl.textContent = formatoMoneda(ingresos);
+      totalGastosEl.textContent = formatoMoneda(gastos);
+      saldoNetoEl.textContent = formatoMoneda(saldo);
+      saldoNetoEl.className = `metric-value ${saldo < 0 ? 'val-gasto' : 'val-saldo'}`;
+    }
+
+    function escaparHTML(texto) {
+      const div = document.createElement('div');
+      div.textContent = texto;
+      return div.innerHTML;
+    }
+
+    function renderizarLista() {
+      const visibles = movimientos.filter((m) =>
+        filtroActual === 'todos' ? true : m.tipo === filtroActual
+      );
+
+      if (visibles.length === 0) {
+        listaEl.innerHTML = `
+          <li class="estado-vacio">
+            No hay movimientos para mostrar en este filtro. Agrega un ingreso o gasto para comenzar.
+          </li>
+        `;
+        return;
+      }
+
+      listaEl.innerHTML = visibles
+        .map((m) => {
+          const esIngreso = m.tipo === 'ingreso';
+          const signo = esIngreso ? '+' : '-';
+          return `
+            <li class="movimiento-item" data-id="${m.id}">
+              <div class="movimiento-info">
+                <span class="movimiento-titulo">${escaparHTML(m.concepto)}</span>
+                <span class="movimiento-meta">${escaparHTML(m.categoria)} • ${m.fecha}</span>
+              </div>
+              <div class="movimiento-acciones">
+                <span class="monto-badge ${esIngreso ? 'monto-ingreso' : 'monto-gasto'}">
+                  ${signo}${formatoMoneda(m.monto)}
+                </span>
+                <button type="button" class="btn-borrar" data-accion="eliminar" aria-label="Eliminar movimiento">
+                  ✕
+                </button>
+              </div>
+            </li>
+          `;
+        })
+        .join('');
+    }
+
+    function renderizarTodo() {
+      actualizarResumen();
+      renderizarLista();
+    }
+
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+
+      const concepto = inputConcepto.value.trim();
+      const monto = Number(inputMonto.value);
+      const tipo = selectTipo.value;
+      const categoria = selectCategoria.value;
+
+      if (!concepto) {
+        mostrarMensaje('Escribe un concepto para el movimiento.', 'error');
+        inputConcepto.focus();
+        return;
+      }
+
+      if (!Number.isFinite(monto) || monto <= 0) {
+        mostrarMensaje('Ingresa un monto numérico mayor a cero.', 'error');
+        inputMonto.focus();
+        return;
+      }
+
+      const nuevo = {
+        id: Date.now().toString(),
+        concepto,
+        monto,
+        tipo,
+        categoria,
+        fecha: new Date().toLocaleDateString('es-MX', {
+          day: '2-digit',
+          month: 'short'
+        })
+      };
+
+      movimientos = [nuevo, ...movimientos];
+      guardarMovimientos();
+      renderizarTodo();
+
+      form.reset();
+      inputConcepto.focus();
+      mostrarMensaje(`Movimiento "${concepto}" agregado y guardado.`, 'ok');
+    });
+
+    listaEl.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-accion="eliminar"]');
+      if (!btn) return;
+      const item = btn.closest('.movimiento-item');
+      if (!item) return;
+
+      const idEliminar = item.dataset.id;
+      movimientos = movimientos.filter((m) => m.id !== idEliminar);
+      guardarMovimientos();
+      renderizarTodo();
+      mostrarMensaje('Movimiento eliminado del historial.', 'ok');
+    });
+
+    btnLimpiarTodo.addEventListener('click', () => {
+      movimientos = [];
+      localStorage.removeItem(CLAVE_STORAGE);
+      renderizarTodo();
+      mostrarMensaje('Historial limpiado por completo.', 'ok');
+    });
+
+    barraFiltros.addEventListener('click', (e) => {
+      const btn = e.target.closest('.filtro-btn');
+      if (!btn) return;
+
+      filtroActual = btn.dataset.filtro;
+      barraFiltros.querySelectorAll('.filtro-btn').forEach((b) => {
+        b.classList.toggle('activo', b === btn);
+      });
+      renderizarLista();
+    });
+
+    renderizarTodo();
+  </script>
+</body>
+</html>
